@@ -6,6 +6,7 @@ import {
   TrialBuilder,
   count_down,
   mountTaskApp,
+  preloadPsyflowAudio,
   next_trial_id,
   parsePsyflowConfig,
   reset_trial_counter,
@@ -19,7 +20,7 @@ import {
 
 import configText from "./config/config.yaml?raw";
 import { run_trial } from "./src/run_trial";
-import { summarizeBlock } from "./src/utils";
+import { antConditions, summarizeBlock } from "./src/utils";
 
 const instructionVoiceAsset = new URL("./assets/instruction_text_voice.mp3", import.meta.url).href;
 
@@ -27,7 +28,8 @@ function buildWaitTrial(
   meta: { trial_id: string; condition: string; trial_index: number },
   blockId: string | null,
   unitLabel: string,
-  stimInputs: Array<Resolvable<StimRef | StimSpec | null>>
+  stimInputs: Array<Resolvable<StimRef | StimSpec | null>>,
+  minWait = 0
 ): CompiledTrial {
   const trial = new TrialBuilder({
     trial_id: meta.trial_id,
@@ -35,34 +37,28 @@ function buildWaitTrial(
     trial_index: meta.trial_index,
     condition: meta.condition
   });
-  trial.unit(unitLabel).addStim(...stimInputs).waitAndContinue();
-  return trial.build();
+  trial.unit(unitLabel).addStim(...stimInputs).waitAndContinue({keys: ["space"], min_wait: minWait});
+  return trial.excludeFromReduced().build();
 }
 
 export async function run(root: HTMLElement): Promise<void> {
   const parsed = parsePsyflowConfig(configText, import.meta.url);
   const settings = TaskSettings.from_dict(parsed.task_config);
   const subInfo = new SubInfo(parsed.subform_config);
-  const stimBank = new StimBank(parsed.stim_config);
-
   settings.triggers = parsed.trigger_config;
-
   if (settings.voice_enabled) {
-    stimBank.convert_to_voice("instruction_text", {
-      voice: String(settings.voice_name ?? "zh-CN-YunyangNeural"),
-      rate: 1,
-      assetFiles: {
-        instruction_text: instructionVoiceAsset
-      },
-      fallbackToSpeech: false
-    });
+    const voice = parsed.stim_config.instruction_text_voice;
+    if (voice?.type !== "sound") throw new Error("Missing ANT instruction recording");
+    voice.file = instructionVoiceAsset;
+    await preloadPsyflowAudio([voice]);
   }
+  const stimBank = new StimBank(parsed.stim_config);
 
   await mountTaskApp({
     root,
     task_id: "H000015-ant",
     task_name: "Attention Network Test (ANT)",
-    task_description: "HTML preview aligned to local psyflow ANT procedure and parameters.",
+    task_description: "Four cue types and congruent or incongruent flanker displays.",
     settings,
     subInfo,
     stimBank,
@@ -79,7 +75,7 @@ export async function run(root: HTMLElement): Promise<void> {
           { trial_id: "instruction", condition: "instruction", trial_index: -1 },
           null,
           "instruction_text",
-          instructionInputs
+          instructionInputs, Number(settings.intro_min_wait)
         )
       );
 
@@ -92,14 +88,14 @@ export async function run(root: HTMLElement): Promise<void> {
             block_id: blockId,
             trial_id_prefix: `countdown_${blockId}`,
             stim: { color: "white", height: 3.5 }
-          })
+          }).map(trial => ({ ...trial, exclude_from_reduced: true }))
         );
 
         const block = new BlockUnit({
           block_id: blockId,
           block_idx: blockIndex,
           settings
-        }).generate_conditions();
+        }).generate_conditions({func: antConditions, args: [blockIndex]});
 
         block.conditions.forEach((condition, trialIndex) => {
           const trial = new TrialBuilder({

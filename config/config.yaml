@@ -9,10 +9,10 @@ subinfo_fields:
       digits: 3
 
 
-  - name: subname    
+  - name: subname
     type: string
 
-  - name: age 
+  - name: age
     type: int
     constraints:
       min: 5
@@ -38,21 +38,20 @@ subinfo_mapping:
 window:
   size: [1920, 1080]
   units: deg
-  screen: 0
+  screen: 1
   bg_color: gray
   fullscreen: True
-  fullscreen_lock_escape: true
   monitor_width_cm: 60
   monitor_distance_cm: 72
 
 # === Task-level settings ===
 task:
-  task_name: "attention_network_test_preview"
+  task_name: "attention_network_test"
   save_path: ./outputs/human
   language: "Chinese"
   voice_name: "zh-CN-YunyangNeural"
   total_blocks: 4
-  total_trials: 384
+  total_trials: 384 # 4 blocks * 96 trials/block
   trial_per_block: 96
   conditions: [
     # No Cue
@@ -76,12 +75,8 @@ task:
   right_key: j
   delta: 0.0
   voice_enabled: true
-  seed_mode: "same_across_sub"
   overall_seed: 2025
-  input_mode: keyboard
-  hide_cursor: true
-  force_quit_enabled: true
-  force_quit_shortcut: ctrl+q
+  seed_mode: "same_across_sub"
 
 # === Stimuli ===
 stimuli:
@@ -180,40 +175,46 @@ stimuli:
 
   block_break:
     type: text
+    font: SimHei
     text: |
       第 {block_num} / {total_blocks} 部分完成
       正确率：{accuracy:.2%}
-      
+
       请在充分休息后按【空格键】继续
     color: white
     height: 1.5
+
+  instruction_text_voice:
+    type: sound
+    file: assets/instruction_text_voice.mp3
 
   instruction_text:
     type: textbox
     text: |
       【注意网络任务】
-      
+
       任务开始后，屏幕中央会显示一个“+”号，请注视它。
-      有时“+”号前会出现一个“*”作为提示。
+      有时会出现一个或两个“*”作为提示。
       随后，会出现一排箭头（例如 >>>>> 或 >><>>）。
       请您尽快判断中间箭头的朝向。
-      
-      如果中间箭头朝向左（<），请按【f】方向键。
-      如果中间箭头朝向右（>），请按【j】方向键。
-      
+
+      如果中间箭头朝向左（<），请按【f】键。
+      如果中间箭头朝向右（>），请按【j】键。
+
       请只关注中间的箭头，忽略两边的箭头。
-      
+
       准备好后，请按【空格键】开始。
     color: white
     font: SimHei
     alignment: center
     letterHeight: 0.78
     units: deg
-    size: [20, 5]
+    size: [28, 15]
 
   good_bye:
     type: text
-    text: "实验结束，感谢您的参与！"
+    text: "实验结束，感谢您的参与！请按空格键退出。"
+    font: SimHei
     color: white
     height: 1.5
 
@@ -221,6 +222,7 @@ stimuli:
 timing:
   iti_duration: [0.8, 1.2] # Inter-trial interval (randomized)
   # === Duration settings ===
+  intro_min_wait: 32.0
   cue_duration: 0.1
   fixation_duration: 0.5
   stim_duration: 1.0  # Max time for response
@@ -236,6 +238,8 @@ triggers:
     block_end: 253
 
     fixation_onset: 1
+    no_cue_onset: 10
+    response_timeout: 203
 
     # Cue Onset Triggers
     center_cue_onset: 11

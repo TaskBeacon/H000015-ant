@@ -71,12 +71,19 @@ export function run_trial(
     return Number.isFinite(value) ? value : null;
   };
 
+  Object.entries({
+    subject_id: settings.subject_id, run_mode: settings.preview_mode === "demo" ? "demo" : "human",
+    phase: "flanker_response", block_idx, condition_id, cue_type, flanker_type,
+    target_position, target_direction, correct_response, correct_key: correct_response,
+    spatial_valid: cue_type.startsWith("spatial_") ? cue_type.endsWith(target_position) : null
+  }).forEach(([key,value]) => trial.setTrialState(key, value));
+
   const fixationUnit = trial.unit("fixation").addStim(stimBank.get("fixation"));
   set_trial_context(fixationUnit, {
     trial_id: trial.trial_id,
     phase: "pre_cue_fixation",
     deadline_s: Number(settings.fixation_duration ?? 0.5),
-    valid_keys: [...key_list],
+    valid_keys: [],
     block_id,
     condition_id,
     task_factors: {
@@ -93,11 +100,14 @@ export function run_trial(
     })
     .to_dict();
 
-  if (cue_type !== "no_cue") {
+  {
     const cueUnit = trial.unit("cue");
     let cueStimId = cue_type;
     let cueTriggerName = `${cue_type}_onset`;
-    if (cue_type === "center_cue") {
+    if (cue_type === "no_cue") {
+      cueUnit.addStim(stimBank.get("fixation"));
+      cueStimId = "fixation";
+    } else if (cue_type === "center_cue") {
       cueUnit.addStim(stimBank.get("cue_center"));
       cueStimId = "cue_center";
       cueTriggerName = "center_cue_onset";
@@ -115,7 +125,7 @@ export function run_trial(
       trial_id: trial.trial_id,
       phase: "cue_signal",
       deadline_s: Number(settings.cue_duration ?? 0.1),
-      valid_keys: [...key_list],
+      valid_keys: [],
       block_id,
       condition_id,
       task_factors: {
@@ -165,6 +175,7 @@ export function run_trial(
       correct_keys: [correct_response],
       duration: Number(settings.stim_duration ?? 1),
       onset_trigger: stim_trigger,
+      timeout_trigger: trigger("response_timeout"),
       response_trigger: {
         [left_key]: Number(trigger_map.left_key_press ?? 201),
         [right_key]: Number(trigger_map.right_key_press ?? 202)
@@ -224,5 +235,17 @@ export function run_trial(
   });
   itiUnit.show({ duration: (settings.iti_duration as number | number[] | null | undefined) ?? null }).to_dict();
 
+  trial.finalize((snapshot, _runtime, helpers) => {
+    const unit = snapshot.units.stimulus;
+    const response = unit?.response || "";
+    const correct = response === correct_response;
+    helpers.setTrialState("response_key", response);
+    helpers.setTrialState("response_rt", response ? unit?.rt : null);
+    helpers.setTrialState("correct", correct);
+    helpers.setTrialState("timed_out", !response);
+    helpers.setTrialState("outcome", !response ? "timeout" : correct ? "correct" : "incorrect");
+    helpers.setTrialState("stimulus_response_trigger", response ? trigger(response === left_key ? "left_key_press" : "right_key_press") : null);
+    helpers.setTrialState("stimulus_timeout_trigger", response ? null : trigger("response_timeout"));
+  });
   return trial;
 }
